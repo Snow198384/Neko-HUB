@@ -1,0 +1,469 @@
+@import "tailwindcss";
+
+@layer base {
+  :root {
+    --fluent-accent: #0067c0;
+    --fluent-accent-hover: #005fb8;
+    --fluent-bg-tint: rgba(246, 248, 252, 0.48);
+    --fluent-card: rgba(255, 255, 255, 0.72);
+    --fluent-card-hover: rgba(255, 255, 255, 0.88);
+    --fluent-card-subtle: rgba(255, 255, 255, 0.48);
+    --fluent-border: rgba(0, 0, 0, 0.075);
+    --fluent-border-strong: rgba(0, 0, 0, 0.14);
+    --fluent-text: #1b1b1f;
+    --fluent-text-muted: #5c5e66;
+    --fluent-shadow: 0 2px 12px rgba(0, 0, 0, 0.045), inset 0 1px 0 rgba(255, 255, 255, 0.65);
+  }
+
+  .dark {
+    --fluent-accent: #4cc2ff;
+    --fluent-accent-hover: #60cdff;
+    --fluent-bg-tint: rgba(24, 24, 28, 0.42);
+    --fluent-card: rgba(42, 44, 52, 0.62);
+    --fluent-card-hover: rgba(54, 56, 66, 0.78);
+    --fluent-card-subtle: rgba(34, 36, 42, 0.46);
+    --fluent-border: rgba(255, 255, 255, 0.085);
+    --fluent-border-strong: rgba(255, 255, 255, 0.16);
+    --fluent-text: #f3f3f5;
+    --fluent-text-muted: #a1a4ad;
+    --fluent-shadow: 0 6px 20px rgba(0, 0, 0, 0.24), inset 0 1px 0 rgba(255, 255, 255, 0.07);
+  }
+
+  html,
+  body,
+  #root {
+    height: 100%;
+    margin: 0;
+    padding: 0;
+    background: transparent;
+    color: var(--fluent-text);
+    font-family: "Segoe UI Variable", "Segoe UI", "Microsoft YaHei UI", system-ui, -apple-system, sans-serif;
+    user-select: none;
+    overflow: hidden;
+  }
+}
+
+.app-shell {
+  background: var(--fluent-bg-tint);
+}
+
+/* Win11 Fluent surface: relies on native DWM Mica/Acrylic without stacking heavy per-card blur passes */
+.glass-card {
+  background: var(--fluent-card);
+  border: 1px solid var(--fluent-border);
+  box-shadow: var(--fluent-shadow);
+}
+
+.glass-card-subtle {
+  background: var(--fluent-card-subtle);
+  border: 1px solid var(--fluent-border);
+}
+
+.glass-card-interactive {
+  transition:
+    background 180ms cubic-bezier(0.16, 1, 0.3, 1),
+    border-color 180ms cubic-bezier(0.16, 1, 0.3, 1),
+    transform 220ms cubic-bezier(0.16, 1, 0.3, 1),
+    box-shadow 220ms cubic-bezier(0.16, 1, 0.3, 1);
+  will-change: transform;
+}
+
+.glass-card-interactive:hover {
+  background: var(--fluent-card-hover);
+  border-color: var(--fluent-border-strong);
+  transform: translateY(-2px);
+}
+
+.glass-card-interactive:active {
+  transform: translateY(0) scale(0.985);
+}
+
+.fluent-toast {
+  backdrop-filter: blur(14px) saturate(135%);
+  -webkit-backdrop-filter: blur(14px) saturate(135%);
+}
+
+.drag-region {
+  -webkit-app-region: drag;
+}
+
+.no-drag {
+  -webkit-app-region: no-drag;
+}
+
+/* ==========================================
+   Win11 Fluent Motion System (GPU-composited)
+   ========================================== */
+
+@keyframes fluentPageEnter {
+  from {
+    opacity: 0;
+    transform: translateY(10px) scale(0.992);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes fluentTabEnter {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes fluentIndicatorIn {
+  from {
+    opacity: 0;
+    transform: scaleY(0.25);
+  }
+  to {
+    opacity: 1;
+    transform: scaleY(1);
+  }
+}
+
+@keyframes fluentToastEnter {
+  from {
+    opacity: 0;
+    transform: translateY(14px) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes fluentStaggerUp {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.fluent-page-enter {
+  animation: fluentPageEnter 260ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.fluent-tab-enter {
+  animation: fluentTabEnter 210ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.fluent-indicator-in {
+  animation: fluentIndicatorIn 220ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  transform-origin: center;
+}
+
+.fluent-toast-enter {
+  animation: fluentToastEnter 240ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.fluent-stagger {
+  animation: fluentStaggerUp 280ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+/* ==========================================
+   Win11 Native ProgressRing Animation
+   ========================================== */
+
+@keyframes win11RingRotate {
+  0% {
+    transform: rotate(0deg);
+  }
+  100% {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes win11RingDash {
+  0% {
+    stroke-dasharray: 4 120;
+    stroke-dashoffset: 0;
+  }
+  50% {
+    stroke-dasharray: 64 120;
+    stroke-dashoffset: -24;
+  }
+  100% {
+    stroke-dasharray: 4 120;
+    stroke-dashoffset: -100;
+  }
+}
+
+.win11-ring-svg {
+  animation: win11RingRotate 1.4s linear infinite;
+}
+
+.win11-ring-arc {
+  animation: win11RingDash 1.4s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+
+/* ==========================================
+   Device Scanning / Waiting Radar Ripple
+   ========================================== */
+
+@keyframes fluentRadarRipple {
+  0% {
+    transform: scale(0.85);
+    opacity: 0.45;
+  }
+  100% {
+    transform: scale(1.95);
+    opacity: 0;
+  }
+}
+
+@keyframes fluentDotBounce {
+  0%, 80%, 100% {
+    transform: translateY(0);
+    opacity: 0.35;
+  }
+  40% {
+    transform: translateY(-3px);
+    opacity: 1;
+  }
+}
+
+.fluent-radar-ripple {
+  animation: fluentRadarRipple 2.4s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+  will-change: transform, opacity;
+}
+
+.fluent-dot-bounce {
+  animation: fluentDotBounce 1.2s ease-in-out infinite;
+}
+
+/* ==========================================
+   Neko HUB Intro Splash (Opaque, Larger Scale, Stars, 2s)
+   ========================================== */
+
+.neko-intro-overlay {
+  --intro-dur: 2s;
+  --aurora-a: rgba(124, 196, 255, 0.55);
+  --aurora-b: rgba(165, 180, 252, 0.48);
+  --aurora-c: rgba(125, 211, 252, 0.44);
+  --ripple-stroke: rgba(56, 189, 248, 0.5);
+  background: radial-gradient(circle at 50% 44%, #ffffff 0%, #f2f6fc 58%, #e8effa 100%);
+  animation: nekoOverlayFadeOut calc(var(--intro-dur) * 0.28) cubic-bezier(0.22, 1, 0.36, 1) calc(var(--intro-dur) * 0.74) forwards;
+}
+
+.dark .neko-intro-overlay {
+  --aurora-a: rgba(96, 205, 255, 0.42);
+  --aurora-b: rgba(129, 140, 248, 0.4);
+  --aurora-c: rgba(56, 189, 248, 0.34);
+  --ripple-stroke: rgba(96, 205, 255, 0.52);
+  background: radial-gradient(circle at 50% 44%, #1e222d 0%, #161922 58%, #10131b 100%);
+}
+
+.neko-aurora-blob-1 {
+  background: radial-gradient(circle at 35% 35%, var(--aurora-a), var(--aurora-c));
+  animation: nekoBlobMergeA calc(var(--intro-dur) * 0.72) cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.neko-aurora-blob-2 {
+  background: radial-gradient(circle at 65% 65%, var(--aurora-b), var(--aurora-a));
+  animation: nekoBlobMergeB calc(var(--intro-dur) * 0.72) cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.neko-ripple-1 {
+  border: 2px solid var(--ripple-stroke);
+  animation: nekoAuroraRipple calc(var(--intro-dur) * 0.54) cubic-bezier(0.16, 1, 0.3, 1) calc(var(--intro-dur) * 0.38) forwards;
+}
+
+.neko-ripple-2 {
+  border: 2px solid var(--ripple-stroke);
+  animation: nekoAuroraRipple calc(var(--intro-dur) * 0.58) cubic-bezier(0.16, 1, 0.3, 1) calc(var(--intro-dur) * 0.48) forwards;
+}
+
+.neko-intro-badge {
+  animation: nekoLogoPop calc(var(--intro-dur) * 0.52) cubic-bezier(0.16, 1, 0.3, 1) calc(var(--intro-dur) * 0.14) forwards;
+}
+
+.neko-intro-badge::after {
+  content: "";
+  position: absolute;
+  inset: -40% -80%;
+  background: linear-gradient(110deg, transparent 35%, rgba(255, 255, 255, 0.72) 50%, transparent 65%);
+  transform: translateX(-85%);
+  animation: nekoSheenSweep calc(var(--intro-dur) * 0.4) ease calc(var(--intro-dur) * 0.32) forwards;
+}
+
+.neko-intro-wordmark {
+  animation: nekoWordmarkIn calc(var(--intro-dur) * 0.44) cubic-bezier(0.16, 1, 0.3, 1) calc(var(--intro-dur) * 0.26) forwards;
+}
+
+.neko-intro-title {
+  animation: nekoTrackingSettle calc(var(--intro-dur) * 0.5) cubic-bezier(0.16, 1, 0.3, 1) calc(var(--intro-dur) * 0.26) forwards;
+}
+
+.neko-star-burst {
+  filter: drop-shadow(0 0 6px currentColor);
+  animation: nekoStarBurst calc(var(--intro-dur) * 0.48) cubic-bezier(0.16, 1, 0.3, 1) var(--delay) forwards;
+}
+
+.neko-star-twinkle {
+  filter: drop-shadow(0 0 6px currentColor);
+  animation: nekoStarTwinkle calc(var(--intro-dur) * 0.46) ease-in-out var(--delay) forwards;
+}
+
+@keyframes nekoBlobMergeA {
+  0% { opacity: 0; transform: translate(-74px, -36px) scale(0.7) rotate(0deg); }
+  45% { opacity: 0.95; transform: translate(8px, 6px) scale(1.14) rotate(95deg); }
+  100% { opacity: 0.35; transform: translate(0, 0) scale(1.45) rotate(180deg); }
+}
+
+@keyframes nekoBlobMergeB {
+  0% { opacity: 0; transform: translate(74px, 36px) scale(0.7) rotate(0deg); }
+  45% { opacity: 0.95; transform: translate(-8px, -6px) scale(1.14) rotate(-95deg); }
+  100% { opacity: 0.35; transform: translate(0, 0) scale(1.45) rotate(-180deg); }
+}
+
+@keyframes nekoLogoPop {
+  0% { opacity: 0; transform: scale(0.68); }
+  58% { opacity: 1; transform: scale(1.06); }
+  100% { opacity: 1; transform: scale(1); }
+}
+
+@keyframes nekoSheenSweep {
+  0% { transform: translateX(-85%); }
+  100% { transform: translateX(95%); }
+}
+
+@keyframes nekoWordmarkIn {
+  0% { opacity: 0; transform: translateY(12px); }
+  100% { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes nekoTrackingSettle {
+  0% { letter-spacing: 0.18em; }
+  100% { letter-spacing: 0.04em; }
+}
+
+@keyframes nekoAuroraRipple {
+  0% { opacity: 0.72; transform: scale(0.8); }
+  100% { opacity: 0; transform: scale(4.0); }
+}
+
+@keyframes nekoStarBurst {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, -50%) translate(0px, 0px) scale(0.2) rotate(0deg);
+  }
+  28% {
+    opacity: 1;
+    transform: translate(-50%, -50%) translate(calc(var(--tx) * 0.72), calc(var(--ty) * 0.72)) scale(1.22) rotate(calc(var(--rot) * 0.6));
+  }
+  75% {
+    opacity: 0.92;
+    transform: translate(-50%, -50%) translate(var(--tx), var(--ty)) scale(0.88) rotate(var(--rot));
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -50%) translate(calc(var(--tx) * 1.12), calc(var(--ty) * 1.12 + 8px)) scale(0.2) rotate(calc(var(--rot) * 1.25));
+  }
+}
+
+@keyframes nekoStarTwinkle {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, -50%) translate(var(--tx), var(--ty)) scale(0) rotate(-25deg);
+  }
+  35% {
+    opacity: 1;
+    transform: translate(-50%, -50%) translate(var(--tx), var(--ty)) scale(1.18) rotate(12deg);
+  }
+  68% {
+    opacity: 0.85;
+    transform: translate(-50%, -50%) translate(var(--tx), var(--ty)) scale(0.82) rotate(0deg);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -50%) translate(var(--tx), calc(var(--ty) - 6px)) scale(0) rotate(25deg);
+  }
+}
+
+@keyframes nekoOverlayFadeOut {
+  0% { opacity: 1; transform: scale(1); }
+  100% { opacity: 0; transform: scale(1.03); visibility: hidden; }
+}
+
+/* ==========================================
+   Battery Ring (Style B: Soft Glow Gradient)
+   ========================================== */
+
+.battery-ring-arc {
+  transition: stroke-dashoffset 550ms cubic-bezier(0.16, 1, 0.3, 1), stroke 250ms ease;
+}
+
+@keyframes batteryGlowPulse {
+  0%, 100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.62;
+  }
+}
+
+.battery-ring-pulse {
+  animation: batteryGlowPulse 1.5s ease-in-out infinite;
+}
+
+.fluent-scroll-area {
+  scrollbar-gutter: stable;
+}
+
+/* Custom sleek Fluent scrollbar */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: rgba(128, 128, 138, 0.28);
+  border-radius: 999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(128, 128, 138, 0.45);
+}
+
+/* Win11 Fluent Range Slider */
+input[type="range"].fluent-range {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 4px;
+  border-radius: 999px;
+  background: rgba(128, 128, 138, 0.28);
+  outline: none;
+}
+
+input[type="range"].fluent-range::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 16px;
+  height: 16px;
+  border-radius: 999px;
+  background: var(--fluent-accent);
+  border: 3px solid #ffffff;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.25);
+  cursor: pointer;
+  transition: transform 140ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.dark input[type="range"].fluent-range::-webkit-slider-thumb {
+  border-color: #2b2d34;
+}
+
+input[type="range"].fluent-range::-webkit-slider-thumb:hover {
+  transform: scale(1.15);
+}

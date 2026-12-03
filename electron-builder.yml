@@ -1,0 +1,35 @@
+appId: com.nekohub.driver
+productName: Neko HUB
+electronDist: node_modules/electron/dist
+directories:
+  output: release
+  buildResources: resources
+files:
+  - out/**/*
+  - package.json
+extraResources:
+  - from: resources
+    to: .
+asar: true
+asarUnpack:
+  - "**/*.node"
+  - "**/node-hid/**"
+npmRebuild: false
+win:
+  icon: resources/icon.ico
+  target:
+    - target: portable
+      arch:
+        - x64
+    - target: nsis
+      arch:
+        - x64
+portable:
+  artifactName: NekoHUB-${version}-Portable.exe
+nsis:
+  artifactName: NekoHUB-${version}-Setup.exe
+  oneClick: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  shortcutName: Neko HUB
