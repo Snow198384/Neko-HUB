@@ -12,7 +12,7 @@
 
 ## 快速启动
 
-双击根目录 [start.bat](start.bat) 即可一键构建并启动；或在发布页下载 `NekoHUB-1.1.0-Portable.exe`（便携版） / `NekoHUB-1.1.0-Setup.exe`（安装版）。
+前往 Releases 页面下载 `NekoHUB-1.1.0-Portable.exe`（便携版）或 `NekoHUB-1.1.0-Setup.exe`（安装版）即可直接运行。
 
 ## 开发与打包
 
