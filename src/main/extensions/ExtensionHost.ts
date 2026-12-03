@@ -38,10 +38,15 @@ export class ExtensionHost {
 
   notifyDevicesUpdated(devices: LogicalDeviceSummary[]): void {
     for (const ext of this.trayExtensions) {
-      for (const dev of devices) {
-        ext.onDeviceUpdated(dev);
-        if (dev.battery && dev.battery.level <= 15 && !dev.battery.charging) {
-          ext.onLowBattery(dev, 15);
+      const syncable = ext as ITrayExtension & { syncDevices?: (list: LogicalDeviceSummary[]) => void };
+      if (typeof syncable.syncDevices === 'function') {
+        syncable.syncDevices(devices);
+      } else {
+        for (const dev of devices) {
+          ext.onDeviceUpdated(dev);
+          if (dev.battery && dev.battery.level <= 15 && !dev.battery.charging) {
+            ext.onLowBattery(dev, 15);
+          }
         }
       }
     }

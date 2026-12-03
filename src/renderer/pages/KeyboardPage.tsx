@@ -13,7 +13,7 @@ import {
   Win11ProgressRing,
 } from '../components/fluent/FluentUI';
 
-type KbTab = 'keys' | 'lighting' | 'performance';
+type KbTab = 'keys' | 'lighting' | 'performance' | 'status';
 
 const LIGHT_MODES = [
   { value: 6, name: '常亮' },
@@ -73,9 +73,20 @@ function formatKeyValue(val: [number, number, number], item: KeyCapLayoutItem): 
   return `HID [${val.join(', ')}]`;
 }
 
-export const KeyboardPage: React.FC = () => {
-  const { devices, keyboardConfig, loadingConfig, savingConfig, loadKeyboardConfig, patchKeyboard } =
+export const KeyboardPage: React.FC<{ deviceId: string }> = ({ deviceId }) => {
+  const { devices, keyboardConfigs, loadingConfig, savingConfig, loadKeyboardConfig, patchKeyboard } =
     useAppStore();
+  const keyboardConfig = keyboardConfigs[deviceId];
+  const summary = devices.find((d) => d.id === deviceId);
+
+  const hasKeyRemap = Boolean(
+    keyboardConfig && keyboardConfig.capabilities.hasKeyRemap !== false && keyboardConfig.layout.length > 0
+  );
+  const hasRgb = Boolean(keyboardConfig && keyboardConfig.capabilities.hasRgb);
+  const hasPerformance = Boolean(
+    keyboardConfig && keyboardConfig.capabilities.hasPerformanceTuning !== false
+  );
+
   const [tab, setTab] = useState<KbTab>('keys');
   const [layer, setLayer] = useState<'default' | 'fn'>('default');
   const [selectedKeyIndex, setSelectedKeyIndex] = useState<number>(0);
@@ -86,15 +97,18 @@ export const KeyboardPage: React.FC = () => {
   const throttleTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const pendingLightRef = useRef<Partial<{ color: string; chroma: boolean; luminance: number; speed: number }> | null>(null);
 
-  const summary = devices.find((d) => d.id === 'vxe-v87');
-
   useEffect(() => {
     if (keyboardConfig) {
       setLocalColor(keyboardConfig.lighting.color);
       setLocalLum(keyboardConfig.lighting.luminance);
       setLocalSpeed(keyboardConfig.lighting.speed);
+      if (!hasKeyRemap && tab === 'keys') {
+        setTab(hasRgb ? 'lighting' : 'status');
+      } else if (!hasRgb && tab === 'lighting') {
+        setTab('status');
+      }
     }
-  }, [keyboardConfig]);
+  }, [keyboardConfig, hasKeyRemap, hasRgb, tab]);
 
   useEffect(() => {
     return () => {
@@ -110,7 +124,7 @@ export const KeyboardPage: React.FC = () => {
       const toSend = pendingLightRef.current;
       pendingLightRef.current = null;
       if (toSend) {
-        void patchKeyboard('vxe-v87', { type: 'lighting', value: toSend });
+        void patchKeyboard(deviceId, { type: 'lighting', value: toSend });
       }
     }, 100);
   };
@@ -118,21 +132,39 @@ export const KeyboardPage: React.FC = () => {
   if (!keyboardConfig) {
     return (
       <FluentDeviceLoading
-        title="正在读取 VXE V87"
-        subtitle="正在同步 87 键位矩阵、FN 层映射与 RGB 灯效配置..."
+        title={`正在读取 ${summary?.name ?? deviceId}`}
+        subtitle="正在同步键位矩阵与 RGB 灯效配置..."
         icon={<KeyboardIcon className="w-5 h-5" />}
       />
     );
   }
 
+  const lightModes = keyboardConfig.lightModes.length > 0 ? keyboardConfig.lightModes : LIGHT_MODES;
+  const lumMax = keyboardConfig.luminanceMax || 4;
+  const spdMax = keyboardConfig.speedMax || 4;
+  const isVia = Boolean(keyboardConfig.viaMeta);
+
+  const tabOptions: { label: string; value: KbTab }[] = [
+    ...(hasKeyRemap ? [{ label: '按键映射', value: 'keys' as const }] : []),
+    ...(hasRgb ? [{ label: 'RGB 灯效', value: 'lighting' as const }] : []),
+    ...(hasPerformance ? [{ label: '性能与偏好', value: 'performance' as const }] : []),
+    ...(!hasKeyRemap && !hasRgb && !hasPerformance ? [{ label: '电量与状态', value: 'status' as const }] : []),
+  ];
+
   const selectedKey =
     keyboardConfig.layout.find((k) => k.index === selectedKeyIndex) ?? keyboardConfig.layout[0];
   const currentKeyArray = layer === 'fn' ? keyboardConfig.fnKeys : keyboardConfig.defaultKeys;
-  const selectedVal = currentKeyArray[selectedKey.index] ?? [0, 0, 0];
+  const selectedVal = selectedKey ? (currentKeyArray[selectedKey.index] ?? [0, 0, 0]) : ([0, 0, 0] as [number, number, number]);
 
   // Calculate bounding box of layout for responsive scaling
-  const maxRight = Math.max(...keyboardConfig.layout.map((k) => k.left + k.width)) + 20;
-  const maxBottom = Math.max(...keyboardConfig.layout.map((k) => k.top + k.height)) + 18;
+  const maxRight =
+    keyboardConfig.layout.length > 0
+      ? Math.max(...keyboardConfig.layout.map((k) => k.left + k.width)) + 20
+      : 0;
+  const maxBottom =
+    keyboardConfig.layout.length > 0
+      ? Math.max(...keyboardConfig.layout.map((k) => k.top + k.height)) + 18
+      : 0;
 
   return (
     <div className="space-y-5 max-w-6xl mx-auto">
@@ -144,8 +176,10 @@ export const KeyboardPage: React.FC = () => {
           </div>
           <div>
             <div className="flex items-center gap-2">
-              <h1 className="text-lg font-semibold">VXE V87</h1>
-              <BatteryRing battery={keyboardConfig.battery} state={summary?.state} variant="header" />
+              <h1 className="text-lg font-semibold">{summary?.name ?? deviceId}</h1>
+              {keyboardConfig.capabilities.hasBattery && (
+                <BatteryRing battery={keyboardConfig.battery} state={summary?.state} variant="header" />
+              )}
               {summary && (
                 <ConnectionBadge
                   activeMode={summary.activeMode}
@@ -155,7 +189,8 @@ export const KeyboardPage: React.FC = () => {
               )}
             </div>
             <div className="text-xs text-[var(--fluent-text-muted)] mt-0.5">
-              87 键 TKL 配列 · 固件 {keyboardConfig.firmwareVersion}
+              {summary?.model ?? '机械键盘'} · {keyboardConfig.protocolName} · 固件 {keyboardConfig.firmwareVersion}
+              {keyboardConfig.viaMeta && ` · ${keyboardConfig.viaMeta.layerCount} 层 (${keyboardConfig.viaMeta.rgbChannel})`}
               {savingConfig && ' · 正在同步至键盘...'}
             </div>
           </div>
@@ -165,15 +200,11 @@ export const KeyboardPage: React.FC = () => {
           <FluentSegmented<KbTab>
             value={tab}
             onChange={setTab}
-            options={[
-              { label: '按键映射', value: 'keys' },
-              { label: 'RGB 灯效', value: 'lighting' },
-              { label: '性能与偏好', value: 'performance' },
-            ]}
+            options={tabOptions}
           />
           <FluentButton
             disabled={loadingConfig}
-            onClick={() => void loadKeyboardConfig('vxe-v87')}
+            onClick={() => void loadKeyboardConfig(deviceId)}
           >
             {loadingConfig ? (
               <Win11ProgressRing size="xs" />
@@ -186,8 +217,8 @@ export const KeyboardPage: React.FC = () => {
       </div>
 
       <div key={tab} className="fluent-tab-enter space-y-5">
-      {/* Interactive 87-key Layout Preview (Shown on Keys and Lighting tabs) */}
-      {(tab === 'keys' || tab === 'lighting') && (
+      {/* Interactive Layout Preview (Shown when layout exists) */}
+      {(tab === 'keys' || tab === 'lighting') && keyboardConfig.layout.length > 0 && (
         <GlassCard className="p-4 space-y-3 overflow-x-auto">
           <div className="flex items-center justify-between">
             <span className="text-xs text-[var(--fluent-text-muted)]">
@@ -267,7 +298,7 @@ export const KeyboardPage: React.FC = () => {
       )}
 
       {/* Tab 1: Key Remap Panel */}
-      {tab === 'keys' && (
+      {tab === 'keys' && hasKeyRemap && selectedKey && (
         <GlassCard className="p-5 flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div className="space-y-1">
             <div className="text-xs text-[var(--fluent-text-muted)]">
@@ -286,7 +317,7 @@ export const KeyboardPage: React.FC = () => {
               variant="primary"
               disabled={savingConfig}
               onClick={() =>
-                void patchKeyboard('vxe-v87', {
+                void patchKeyboard(deviceId, {
                   type: 'key',
                   layer,
                   keyIndex: selectedKey.index,
@@ -301,7 +332,7 @@ export const KeyboardPage: React.FC = () => {
                 key={r.label}
                 disabled={savingConfig}
                 onClick={() =>
-                  void patchKeyboard('vxe-v87', {
+                  void patchKeyboard(deviceId, {
                     type: 'key',
                     layer,
                     keyIndex: selectedKey.index,
@@ -317,7 +348,7 @@ export const KeyboardPage: React.FC = () => {
       )}
 
       {/* Tab 2: RGB Lighting */}
-      {tab === 'lighting' && (
+      {tab === 'lighting' && hasRgb && (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
           <GlassCard className="lg:col-span-7 p-5 space-y-4">
             <div className="flex items-center justify-between">
@@ -330,21 +361,21 @@ export const KeyboardPage: React.FC = () => {
                 <FluentSwitch
                   checked={keyboardConfig.lighting.enabled}
                   onChange={(enabled) =>
-                    void patchKeyboard('vxe-v87', { type: 'lighting', value: { enabled } })
+                    void patchKeyboard(deviceId, { type: 'lighting', value: { enabled } })
                   }
                 />
               </div>
             </div>
 
             <div className="grid grid-cols-3 sm:grid-cols-4 gap-2">
-              {LIGHT_MODES.map((m) => {
+              {lightModes.map((m) => {
                 const active = keyboardConfig.lighting.enabled && keyboardConfig.lighting.mode === m.value;
                 return (
                   <button
                     key={m.value}
                     type="button"
                     onClick={() =>
-                      void patchKeyboard('vxe-v87', {
+                      void patchKeyboard(deviceId, {
                         type: 'lighting',
                         value: { enabled: true, mode: m.value },
                       })
@@ -366,20 +397,22 @@ export const KeyboardPage: React.FC = () => {
           <GlassCard className="lg:col-span-5 p-5 space-y-4">
             <div className="text-sm font-semibold">灯光参数调节</div>
 
-            <div className="flex items-center justify-between">
-              <div>
-                <div className="text-xs font-medium">幻彩混色模式</div>
-                <div className="text-[11px] text-[var(--fluent-text-muted)]">
-                  开启后自动流转多色渐变
+            {!isVia && (
+              <div className="flex items-center justify-between">
+                <div>
+                  <div className="text-xs font-medium">幻彩混色模式</div>
+                  <div className="text-[11px] text-[var(--fluent-text-muted)]">
+                    开启后自动流转多色渐变
+                  </div>
                 </div>
+                <FluentSwitch
+                  checked={keyboardConfig.lighting.chroma}
+                  onChange={(chroma) =>
+                    void patchKeyboard(deviceId, { type: 'lighting', value: { chroma } })
+                  }
+                />
               </div>
-              <FluentSwitch
-                checked={keyboardConfig.lighting.chroma}
-                onChange={(chroma) =>
-                  void patchKeyboard('vxe-v87', { type: 'lighting', value: { chroma } })
-                }
-              />
-            </div>
+            )}
 
             <div className="space-y-2">
               <div className="text-xs font-medium">单色颜色</div>
@@ -389,7 +422,7 @@ export const KeyboardPage: React.FC = () => {
                     key={hex}
                     type="button"
                     onClick={() =>
-                      void patchKeyboard('vxe-v87', {
+                      void patchKeyboard(deviceId, {
                         type: 'lighting',
                         value: { chroma: false, color: hex },
                       })
@@ -421,12 +454,12 @@ export const KeyboardPage: React.FC = () => {
             <div className="space-y-1.5">
               <div className="flex justify-between text-xs">
                 <span>亮度</span>
-                <span className="font-mono">{localLum} / 4</span>
+                <span className="font-mono">{localLum} / {lumMax}</span>
               </div>
               <input
                 type="range"
                 min={0}
-                max={4}
+                max={lumMax}
                 step={1}
                 value={localLum}
                 onChange={(e) => {
@@ -441,12 +474,12 @@ export const KeyboardPage: React.FC = () => {
             <div className="space-y-1.5">
               <div className="flex justify-between text-xs">
                 <span>动态速度</span>
-                <span className="font-mono">{localSpeed} / 4</span>
+                <span className="font-mono">{localSpeed} / {spdMax}</span>
               </div>
               <input
                 type="range"
                 min={0}
-                max={4}
+                max={spdMax}
                 step={1}
                 value={localSpeed}
                 onChange={(e) => {
@@ -458,25 +491,27 @@ export const KeyboardPage: React.FC = () => {
               />
             </div>
 
-            <div className="flex items-center justify-between pt-1">
-              <span className="text-xs font-medium">灯效方向</span>
-              <FluentSegmented<boolean>
-                value={keyboardConfig.lighting.direction}
-                onChange={(direction) =>
-                  void patchKeyboard('vxe-v87', { type: 'lighting', value: { direction } })
-                }
-                options={[
-                  { label: '正向', value: true },
-                  { label: '反向', value: false },
-                ]}
-              />
-            </div>
+            {!isVia && (
+              <div className="flex items-center justify-between pt-1">
+                <span className="text-xs font-medium">灯效方向</span>
+                <FluentSegmented<boolean>
+                  value={keyboardConfig.lighting.direction}
+                  onChange={(direction) =>
+                    void patchKeyboard(deviceId, { type: 'lighting', value: { direction } })
+                  }
+                  options={[
+                    { label: '正向', value: true },
+                    { label: '反向', value: false },
+                  ]}
+                />
+              </div>
+            )}
           </GlassCard>
         </div>
       )}
 
       {/* Tab 3: Performance & Preferences */}
-      {tab === 'performance' && (
+      {tab === 'performance' && hasPerformance && (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           <GlassCard className="p-5 space-y-5">
             <div className="flex items-center gap-2 text-sm font-semibold">
@@ -489,7 +524,7 @@ export const KeyboardPage: React.FC = () => {
               <FluentSegmented<1000 | 500 | 250 | 125>
                 value={keyboardConfig.performance.pollingRate}
                 onChange={(pollingRate) =>
-                  void patchKeyboard('vxe-v87', { type: 'performance', value: { pollingRate } })
+                  void patchKeyboard(deviceId, { type: 'performance', value: { pollingRate } })
                 }
                 options={[
                   { label: '125 Hz', value: 125 },
@@ -505,7 +540,7 @@ export const KeyboardPage: React.FC = () => {
               <FluentSegmented<'win' | 'mac'>
                 value={keyboardConfig.performance.osMode}
                 onChange={(osMode) =>
-                  void patchKeyboard('vxe-v87', { type: 'performance', value: { osMode } })
+                  void patchKeyboard(deviceId, { type: 'performance', value: { osMode } })
                 }
                 options={[
                   { label: 'Windows', value: 'win' },
@@ -524,7 +559,7 @@ export const KeyboardPage: React.FC = () => {
                       keyboardConfig.performance.sleepIndex === opt.index ? 'primary' : 'subtle'
                     }
                     onClick={() =>
-                      void patchKeyboard('vxe-v87', {
+                      void patchKeyboard(deviceId, {
                         type: 'performance',
                         value: { sleepIndex: opt.index },
                       })
@@ -550,7 +585,7 @@ export const KeyboardPage: React.FC = () => {
               <FluentSwitch
                 checked={keyboardConfig.performance.lockWin}
                 onChange={(lockWin) =>
-                  void patchKeyboard('vxe-v87', { type: 'performance', value: { lockWin } })
+                  void patchKeyboard(deviceId, { type: 'performance', value: { lockWin } })
                 }
               />
             </div>
@@ -565,7 +600,7 @@ export const KeyboardPage: React.FC = () => {
               <FluentSwitch
                 checked={keyboardConfig.performance.wasdSwap}
                 onChange={(wasdSwap) =>
-                  void patchKeyboard('vxe-v87', { type: 'performance', value: { wasdSwap } })
+                  void patchKeyboard(deviceId, { type: 'performance', value: { wasdSwap } })
                 }
               />
             </div>
@@ -580,7 +615,7 @@ export const KeyboardPage: React.FC = () => {
               <FluentSwitch
                 checked={keyboardConfig.performance.lowLatency}
                 onChange={(lowLatency) =>
-                  void patchKeyboard('vxe-v87', { type: 'performance', value: { lowLatency } })
+                  void patchKeyboard(deviceId, { type: 'performance', value: { lowLatency } })
                 }
               />
             </div>
@@ -595,7 +630,7 @@ export const KeyboardPage: React.FC = () => {
               <FluentSwitch
                 checked={keyboardConfig.performance.sixKeyRollover}
                 onChange={(sixKeyRollover) =>
-                  void patchKeyboard('vxe-v87', {
+                  void patchKeyboard(deviceId, {
                     type: 'performance',
                     value: { sixKeyRollover },
                   })
@@ -604,6 +639,28 @@ export const KeyboardPage: React.FC = () => {
             </div>
           </GlassCard>
         </div>
+      )}
+      {/* Tab 4: Telemetry Status (for battery-monitored wireless keyboards) */}
+      {tab === 'status' && (
+        <GlassCard className="p-6 space-y-4 max-w-2xl">
+          <div className="text-sm font-semibold">设备电量与协议状态</div>
+          <div className="flex items-center justify-between p-5 rounded-xl bg-black/[0.03] dark:bg-white/[0.04] border border-[var(--fluent-border)]">
+            <div className="space-y-1">
+              <div className="text-xs text-[var(--fluent-text-muted)]">当前电池状态</div>
+              <div className="text-base font-semibold">
+                {keyboardConfig.battery.charging
+                  ? '正在充电中'
+                  : summary?.state === 'sleeping'
+                    ? '无线休眠 (缓存电量)'
+                    : '实时电量正常'}
+              </div>
+              <div className="text-xs text-[var(--fluent-text-muted)]">
+                协议引擎：{keyboardConfig.protocolName} · 仅启用只读安全电量遥测，不写入固件配置
+              </div>
+            </div>
+            <BatteryRing battery={keyboardConfig.battery} state={summary?.state} variant="hero" />
+          </div>
+        </GlassCard>
       )}
       </div>
     </div>

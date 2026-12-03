@@ -17,13 +17,20 @@ export interface DeviceCapabilities {
   hasDpiStages: boolean;
   hasSensorTuning: boolean;
   supportsWiredAnd24gMerge: boolean;
+  hasButtonRemap?: boolean;
+  hasPollingRate?: boolean;
+  hasSleepTimer?: boolean;
+  hasKeyRemap?: boolean;
+  hasPerformanceTuning?: boolean;
 }
 
 export interface LogicalDeviceSummary {
-  id: string; // e.g. 'dareu-a950' | 'vxe-v87'
+  id: string; // e.g. 'dareu-a950' | 'vxe-v87' | 'logitech-c547'
   name: string;
   brand: string;
   model: string;
+  protocolId: string;
+  protocolName: string;
   kind: DeviceKind;
   state: DeviceOnlineState;
   activeMode: ConnectionMode;
@@ -66,12 +73,16 @@ export interface DpiStage {
 }
 
 export interface MouseConfig {
-  deviceId: 'dareu-a950';
+  deviceId: string;
+  protocolName: string;
   firmwareVersion: string;
   battery: BatteryInfo;
   state: DeviceOnlineState;
   activeProfile: number;
-  pollingRate: 125 | 250 | 500 | 1000;
+  pollingRate: number;
+  supportedPollingRates: number[];
+  dpiRange: { min: number; max: number; step: number };
+  capabilities: DeviceCapabilities;
   stageCount: number;
   activeStage: number; // 1-based
   dpiStages: DpiStage[];
@@ -87,7 +98,7 @@ export interface MouseConfig {
 }
 
 export type MouseConfigPatch =
-  | { type: 'pollingRate'; value: 125 | 250 | 500 | 1000 }
+  | { type: 'pollingRate'; value: number }
   | { type: 'activeStage'; value: number }
   | { type: 'dpiStage'; stageIndex: number; value: number }
   | { type: 'button'; binding: MouseButtonBinding }
@@ -147,9 +158,19 @@ export interface KeyboardPerformanceConfig {
 }
 
 export interface KeyboardConfig {
-  deviceId: 'vxe-v87';
+  deviceId: string;
+  protocolName: string;
   firmwareVersion: string;
   battery: BatteryInfo;
+  capabilities: DeviceCapabilities;
+  lightModes: KeyboardLightModeInfo[];
+  luminanceMax: number;
+  speedMax: number;
+  viaMeta?: {
+    protocolVersion: string;
+    layerCount: number;
+    rgbChannel: 'rgb_matrix' | 'rgblight' | 'none';
+  };
   lighting: KeyboardLightingConfig;
   performance: KeyboardPerformanceConfig;
   layout: KeyCapLayoutItem[];
@@ -174,11 +195,93 @@ export interface AppearanceSettings {
   material: GlassMaterial;
 }
 
-export type TrayIconStyle = 'number' | 'ring';
+export type TaskbarStripStyle = 'standard' | 'rings';
 
 export interface TraySettings {
   closeToTray: boolean;
-  pinnedDeviceIds: string[];
-  iconStyle: TrayIconStyle;
+  showTaskbarStrip: boolean;
+  stripStyle: TaskbarStripStyle;
+  showHoverCard: boolean;
+  colorByLevel: boolean;
+  lowBatteryThreshold: number; // 10 | 15 | 20 | 30
   lowBatteryNotify: boolean;
+  stripOffsetX: number; // px fine-tune offset from TrayNotifyWnd left edge
+  hiddenDeviceIds: string[];
+}
+
+export const DEFAULT_TRAY_SETTINGS: TraySettings = {
+  closeToTray: true,
+  showTaskbarStrip: false,
+  stripStyle: 'standard',
+  showHoverCard: true,
+  colorByLevel: false,
+  lowBatteryThreshold: 15,
+  lowBatteryNotify: true,
+  stripOffsetX: 12,
+  hiddenDeviceIds: [],
+};
+
+export interface BatteryHistoryPoint {
+  ts: number;
+  level: number;
+  charging: boolean;
+}
+
+export interface DeviceBatteryTelemetry {
+  deviceId: string;
+  points: BatteryHistoryPoint[];
+  estimatedHoursLeft: number | null;
+}
+
+export interface TaskbarStripState {
+  devices: LogicalDeviceSummary[];
+  settings: TraySettings;
+  lightTaskbar: boolean;
+}
+
+export interface HoverCardPayload {
+  device: LogicalDeviceSummary;
+  telemetry: DeviceBatteryTelemetry;
+  settings: TraySettings;
+  lightTaskbar: boolean;
+}
+
+// ==========================================
+// 协议目录与 HID 硬件诊断
+// ==========================================
+
+export interface ProtocolCatalogEntry {
+  id: string;
+  name: string;
+  kind: 'mouse' | 'keyboard' | 'both';
+  transport: string;
+  status: 'verified-hw' | 'protocol-ready';
+  brands: string[];
+  sampleModels: string[];
+  features: string[];
+  matchSummary: string;
+  sourceRef: string;
+}
+
+export interface RawHidDeviceInfo {
+  vendorId: number;
+  productId: number;
+  manufacturer: string;
+  product: string;
+  usagePage: number;
+  usage: number;
+  matchedProtocolId: string | null;
+  matchedDeviceName: string | null;
+}
+
+export interface SupportedDeviceEntry {
+  id: string;
+  brand: string;
+  model: string;
+  kind: DeviceKind;
+  protocolId: string;
+  protocolName: string;
+  vidPid: string;
+  capabilityTier: 'full-rw' | 'telemetry-only';
+  verificationStatus: 'verified-hw' | 'protocol-tested';
 }

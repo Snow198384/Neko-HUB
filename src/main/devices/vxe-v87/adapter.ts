@@ -56,9 +56,39 @@ function rgbToHex(r: number, g: number, b: number): string {
   return `#${r.toString(16).padStart(2, '0')}${g.toString(16).padStart(2, '0')}${b.toString(16).padStart(2, '0')}`;
 }
 
+export interface WeishengAdapterOptions {
+  id: string;
+  name: string;
+  brand: string;
+  model: string;
+  wiredPids: number[];
+  donglePids: number[];
+}
+
+const DEFAULT_VXE_V87_OPTS: WeishengAdapterOptions = {
+  id: 'vxe-v87',
+  name: 'VXE V87',
+  brand: 'VGN / VXE',
+  model: 'VXE V87 三模机械键盘',
+  wiredPids: [V87_WIRED_PID],
+  donglePids: [V87_24G_PID],
+};
+
+const WEISHENG_CAPABILITIES = {
+  hasBattery: true,
+  hasRgb: true,
+  hasFnLayer: true,
+  hasDpiStages: false,
+  hasSensorTuning: false,
+  supportsWiredAnd24gMerge: true,
+  hasKeyRemap: true,
+  hasPerformanceTuning: true,
+};
+
 export class VxeV87Adapter implements IDeviceAdapter<KeyboardConfig, KeyboardConfigPatch> {
-  readonly id = 'vxe-v87';
-  readonly mergeKey = 'vxe-v87';
+  readonly id: string;
+  readonly mergeKey: string;
+  private readonly opts: WeishengAdapterOptions;
 
   private channels = new Map<ConnectionMode, { proto: V87Protocol; path: string }>();
   private state: DeviceOnlineState = 'disconnected';
@@ -70,7 +100,10 @@ export class VxeV87Adapter implements IDeviceAdapter<KeyboardConfig, KeyboardCon
   private hasSyncedOnce = false;
   private lastResponsiveMode: ConnectionMode | null = null;
 
-  constructor(private readonly queue: HidQueue) {
+  constructor(private readonly queue: HidQueue, opts: WeishengAdapterOptions = DEFAULT_VXE_V87_OPTS) {
+    this.opts = opts;
+    this.id = opts.id;
+    this.mergeKey = opts.id;
     // Initialize default key arrays from layout
     for (const k of VXE_V87_LAYOUT) {
       const off = k.index * 3;
@@ -85,8 +118,8 @@ export class VxeV87Adapter implements IDeviceAdapter<KeyboardConfig, KeyboardCon
 
   matchDevice(vid: number, pid: number, usagePage?: number, usage?: number): ConnectionMode | null {
     if (vid !== VXE_VID || usagePage !== 0xff1c || usage !== 0x0092) return null;
-    if (pid === V87_WIRED_PID) return 'wired';
-    if (pid === V87_24G_PID) return 'dongle24g';
+    if (this.opts.wiredPids.includes(pid)) return 'wired';
+    if (this.opts.donglePids.includes(pid)) return 'dongle24g';
     return null;
   }
 
@@ -94,8 +127,8 @@ export class VxeV87Adapter implements IDeviceAdapter<KeyboardConfig, KeyboardCon
     const found = new Map<ConnectionMode, string>();
     for (const d of allDevices) {
       if (d.vendorId !== VXE_VID || d.usagePage !== 0xff1c || d.usage !== 0x0092 || !d.path) continue;
-      if (d.productId === V87_WIRED_PID) found.set('wired', d.path);
-      if (d.productId === V87_24G_PID) found.set('dongle24g', d.path);
+      if (this.opts.wiredPids.includes(d.productId)) found.set('wired', d.path);
+      if (this.opts.donglePids.includes(d.productId)) found.set('dongle24g', d.path);
     }
 
     for (const [mode, ch] of this.channels) {
@@ -167,8 +200,13 @@ export class VxeV87Adapter implements IDeviceAdapter<KeyboardConfig, KeyboardCon
 
     return {
       deviceId: this.id,
+      protocolName: 'Weisheng 64B',
       firmwareVersion: this.cachedVersion,
       battery: this.cachedBattery,
+      capabilities: WEISHENG_CAPABILITIES,
+      lightModes: VXE_V87_LIGHT_MODES,
+      luminanceMax: 4,
+      speedMax: 4,
       lighting: {
         enabled: f[28] === 0,
         mode: f[1] || 1,
@@ -206,23 +244,18 @@ export class VxeV87Adapter implements IDeviceAdapter<KeyboardConfig, KeyboardCon
 
     return {
       id: this.id,
-      name: 'VXE V87',
-      brand: 'VGN / VXE',
-      model: 'VXE V87 三模机械键盘',
+      name: this.opts.name,
+      brand: this.opts.brand,
+      model: this.opts.model,
+      protocolId: 'weisheng-64b',
+      protocolName: 'Weisheng 64B',
       kind: 'keyboard',
       state: this.channels.size === 0 ? 'disconnected' : this.state,
       activeMode,
       availableModes,
       battery: this.channels.size > 0 ? this.cachedBattery : null,
       firmwareVersion: this.cachedVersion,
-      capabilities: {
-        hasBattery: true,
-        hasRgb: true,
-        hasFnLayer: true,
-        hasDpiStages: false,
-        hasSensorTuning: false,
-        supportsWiredAnd24gMerge: true,
-      },
+      capabilities: WEISHENG_CAPABILITIES,
       highlights: [
         this.funcBuffer[28] === 0 ? `RGB · ${modeName}` : 'RGB · 已关闭',
         `${rate} Hz · ${this.funcBuffer[27] !== 0 ? 'Mac' : 'Win'} 模式`,

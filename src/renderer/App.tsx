@@ -7,12 +7,14 @@ import { BatteryPage } from './pages/BatteryPage';
 import { HomePage } from './pages/HomePage';
 import { KeyboardPage } from './pages/KeyboardPage';
 import { MousePage } from './pages/MousePage';
+import { ProtocolsPage } from './pages/ProtocolsPage';
 import { SettingsPage } from './pages/SettingsPage';
 import { useAppStore, type ActivePage } from './stores/useAppStore';
 
 export const App: React.FC = () => {
   const {
     activePage,
+    devices,
     setActivePage,
     isDark,
     showIntro,
@@ -64,9 +66,20 @@ export const App: React.FC = () => {
           <div key={activePage} className="fluent-page-enter">
             {activePage === 'home' && <HomePage />}
             {activePage === 'battery' && <BatteryPage />}
-            {activePage === 'dareu-a950' && <MousePage />}
-            {activePage === 'vxe-v87' && <KeyboardPage />}
+            {activePage === 'protocols' && <ProtocolsPage />}
             {activePage === 'settings' && <SettingsPage />}
+            {activePage !== 'home' &&
+              activePage !== 'battery' &&
+              activePage !== 'protocols' &&
+              activePage !== 'settings' && (() => {
+                const dev = devices.find((d) => d.id === activePage);
+                if (!dev) return <HomePage />;
+                return dev.kind === 'mouse' ? (
+                  <MousePage deviceId={dev.id} />
+                ) : (
+                  <KeyboardPage deviceId={dev.id} />
+                );
+              })()}
           </div>
 
           {toast && (

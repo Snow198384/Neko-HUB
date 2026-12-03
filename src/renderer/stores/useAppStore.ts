@@ -1,16 +1,20 @@
 import { create } from 'zustand';
 import type { ExtensionDescriptor } from '../../shared/extensions';
-import type {
-  AppearanceSettings,
-  KeyboardConfig,
-  KeyboardConfigPatch,
-  LogicalDeviceSummary,
-  MouseConfig,
-  MouseConfigPatch,
-  TraySettings,
+import {
+  type AppearanceSettings,
+  DEFAULT_TRAY_SETTINGS,
+  type KeyboardConfig,
+  type KeyboardConfigPatch,
+  type LogicalDeviceSummary,
+  type MouseConfig,
+  type MouseConfigPatch,
+  type ProtocolCatalogEntry,
+  type RawHidDeviceInfo,
+  type SupportedDeviceEntry,
+  type TraySettings,
 } from '../../shared/types';
 
-export type ActivePage = 'home' | 'battery' | 'dareu-a950' | 'vxe-v87' | 'settings';
+export type ActivePage = string;
 
 const APPEARANCE_STORAGE_KEY = 'nekohub.appearance';
 const LEGACY_APPEARANCE_STORAGE_KEY = 'unidrive.appearance';
@@ -47,8 +51,12 @@ function loadSavedAppearance(): AppearanceSettings {
 interface AppState {
   activePage: ActivePage;
   devices: LogicalDeviceSummary[];
-  mouseConfig: MouseConfig | null;
-  keyboardConfig: KeyboardConfig | null;
+  mouseConfigs: Record<string, MouseConfig>;
+  keyboardConfigs: Record<string, KeyboardConfig>;
+  protocolCatalog: ProtocolCatalogEntry[];
+  supportedDevices: SupportedDeviceEntry[];
+  rawHidDevices: RawHidDeviceInfo[];
+  scanningRawHid: boolean;
   extensions: ExtensionDescriptor[];
   loadingConfig: boolean;
   loadingDeviceId: string | null;
@@ -66,7 +74,7 @@ interface AppState {
   setDevices: (devices: LogicalDeviceSummary[]) => void;
   setTraySettings: (settings: TraySettings) => void;
   updateTraySettings: (patch: Partial<TraySettings>) => Promise<void>;
-  togglePinDevice: (deviceId: string) => Promise<void>;
+  toggleDeviceVisibleOnStrip: (deviceId: string) => Promise<void>;
   showToast: (message: string, kind?: 'info' | 'error') => void;
   clearToast: () => void;
   setIntroEnabled: (enabled: boolean) => void;
@@ -79,6 +87,8 @@ interface AppState {
   patchMouse: (deviceId: string, patch: MouseConfigPatch) => Promise<void>;
   loadKeyboardConfig: (deviceId: string) => Promise<void>;
   patchKeyboard: (deviceId: string, patch: KeyboardConfigPatch) => Promise<void>;
+  loadProtocolCatalog: () => Promise<void>;
+  scanRawHid: () => Promise<void>;
   updateAppearance: (next: AppearanceSettings) => Promise<void>;
   setSystemDark: (dark: boolean) => void;
 }
@@ -88,8 +98,12 @@ let toastTimer: ReturnType<typeof setTimeout> | null = null;
 export const useAppStore = create<AppState>((set, get) => ({
   activePage: 'home',
   devices: [],
-  mouseConfig: null,
-  keyboardConfig: null,
+  mouseConfigs: {},
+  keyboardConfigs: {},
+  protocolCatalog: [],
+  supportedDevices: [],
+  rawHidDevices: [],
+  scanningRawHid: false,
   extensions: [],
   loadingConfig: false,
   loadingDeviceId: null,
@@ -97,12 +111,7 @@ export const useAppStore = create<AppState>((set, get) => ({
   savingConfig: false,
   toast: null,
   appearance: loadSavedAppearance(),
-  traySettings: {
-    closeToTray: true,
-    pinnedDeviceIds: [],
-    iconStyle: 'number',
-    lowBatteryNotify: true,
-  },
+  traySettings: { ...DEFAULT_TRAY_SETTINGS, hiddenDeviceIds: [] },
   isDark: window.matchMedia?.('(prefers-color-scheme: dark)').matches ?? false,
   introEnabled: loadSavedIntroEnabled(),
   showIntro: loadSavedIntroEnabled() && !window.location.search.includes('fromTray=1'),
@@ -110,8 +119,15 @@ export const useAppStore = create<AppState>((set, get) => ({
 
   setActivePage: (page) => {
     set({ activePage: page });
-    if (page === 'dareu-a950' && !get().mouseConfig) void get().loadMouseConfig('dareu-a950');
-    if (page === 'vxe-v87' && !get().keyboardConfig) void get().loadKeyboardConfig('vxe-v87');
+    const dev = get().devices.find((d) => d.id === page);
+    if (dev?.kind === 'mouse' && !get().mouseConfigs[dev.id]) {
+      void get().loadMouseConfig(dev.id);
+    } else if (dev?.kind === 'keyboard' && !get().keyboardConfigs[dev.id]) {
+      void get().loadKeyboardConfig(dev.id);
+    }
+    if (page === 'protocols' && get().protocolCatalog.length === 0) {
+      void get().loadProtocolCatalog();
+    }
   },
 
   setDevices: (devices) => set({ devices }),
@@ -123,8 +139,8 @@ export const useAppStore = create<AppState>((set, get) => ({
     set({ traySettings: next });
   },
 
-  togglePinDevice: async (deviceId) => {
-    const next = await window.unidrive.togglePinDevice(deviceId);
+  toggleDeviceVisibleOnStrip: async (deviceId) => {
+    const next = await window.unidrive.toggleDeviceVisibleOnStrip(deviceId);
     set({ traySettings: next });
   },
 
@@ -161,12 +177,14 @@ export const useAppStore = create<AppState>((set, get) => ({
       const { actualDark } = await window.unidrive.setAppearance(saved);
       set({ isDark: actualDark });
 
-      const [devices, extensions, traySettings] = await Promise.all([
+      const [devices, extensions, traySettings, protocolCatalog, supportedDevices] = await Promise.all([
         window.unidrive.refreshDevices(),
         window.unidrive.listExtensions(),
         window.unidrive.getTraySettings(),
+        window.unidrive.listProtocolCatalog(),
+        window.unidrive.listSupportedDevices(),
       ]);
-      set({ devices, extensions, traySettings });
+      set({ devices, extensions, traySettings, protocolCatalog, supportedDevices });
     } finally {
       set({ scanningDevices: false });
     }
@@ -178,8 +196,9 @@ export const useAppStore = create<AppState>((set, get) => ({
       const devices = await window.unidrive.refreshDevices();
       set({ devices });
       const page = get().activePage;
-      if (page === 'dareu-a950') void get().loadMouseConfig('dareu-a950');
-      if (page === 'vxe-v87') void get().loadKeyboardConfig('vxe-v87');
+      const dev = devices.find((d) => d.id === page);
+      if (dev?.kind === 'mouse') void get().loadMouseConfig(dev.id);
+      if (dev?.kind === 'keyboard') void get().loadKeyboardConfig(dev.id);
     } finally {
       set({ scanningDevices: false });
     }
@@ -190,7 +209,7 @@ export const useAppStore = create<AppState>((set, get) => ({
     set({ loadingConfig: true, loadingDeviceId: deviceId });
     try {
       const cfg = await window.unidrive.readMouseConfig(deviceId);
-      set({ mouseConfig: cfg });
+      set((s) => ({ mouseConfigs: { ...s.mouseConfigs, [deviceId]: cfg } }));
     } catch (err) {
       get().showToast(err instanceof Error ? err.message : '读取鼠标配置失败', 'error');
     } finally {
@@ -202,7 +221,7 @@ export const useAppStore = create<AppState>((set, get) => ({
     set({ savingConfig: true });
     try {
       const cfg = await window.unidrive.applyMousePatch(deviceId, patch);
-      set({ mouseConfig: cfg });
+      set((s) => ({ mouseConfigs: { ...s.mouseConfigs, [deviceId]: cfg } }));
     } catch (err) {
       get().showToast(err instanceof Error ? err.message : '写入鼠标设置失败', 'error');
     } finally {
@@ -215,7 +234,7 @@ export const useAppStore = create<AppState>((set, get) => ({
     set({ loadingConfig: true, loadingDeviceId: deviceId });
     try {
       const cfg = await window.unidrive.readKeyboardConfig(deviceId);
-      set({ keyboardConfig: cfg });
+      set((s) => ({ keyboardConfigs: { ...s.keyboardConfigs, [deviceId]: cfg } }));
     } catch (err) {
       get().showToast(err instanceof Error ? err.message : '读取键盘配置失败', 'error');
     } finally {
@@ -227,11 +246,35 @@ export const useAppStore = create<AppState>((set, get) => ({
     set({ savingConfig: true });
     try {
       const cfg = await window.unidrive.applyKeyboardPatch(deviceId, patch);
-      set({ keyboardConfig: cfg });
+      set((s) => ({ keyboardConfigs: { ...s.keyboardConfigs, [deviceId]: cfg } }));
     } catch (err) {
       get().showToast(err instanceof Error ? err.message : '写入键盘设置失败', 'error');
     } finally {
       set({ savingConfig: false });
+    }
+  },
+
+  loadProtocolCatalog: async () => {
+    try {
+      const [protocolCatalog, supportedDevices] = await Promise.all([
+        window.unidrive.listProtocolCatalog(),
+        window.unidrive.listSupportedDevices(),
+      ]);
+      set({ protocolCatalog, supportedDevices });
+    } catch {
+      /* ignore */
+    }
+  },
+
+  scanRawHid: async () => {
+    set({ scanningRawHid: true });
+    try {
+      const rawHidDevices = await window.unidrive.scanRawHidDevices();
+      set({ rawHidDevices });
+    } catch (err) {
+      get().showToast(err instanceof Error ? err.message : '扫描 HID 接口失败', 'error');
+    } finally {
+      set({ scanningRawHid: false });
     }
   },
 

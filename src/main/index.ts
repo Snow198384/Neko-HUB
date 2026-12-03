@@ -9,13 +9,13 @@ import type {
   TraySettings,
 } from '../shared/types';
 import { ExtensionHost } from './extensions/ExtensionHost';
-import { TrayBatteryExtension } from './extensions/TrayBatteryExtension';
+import { TaskbarStripExtension } from './extensions/TaskbarStripExtension';
 import { HidManager } from './hid/HidManager';
 
 let mainWindow: BrowserWindow | null = null;
 const extensionHost = new ExtensionHost();
 let hidManager: HidManager | null = null;
-let trayExt: TrayBatteryExtension | null = null;
+let trayExt: TaskbarStripExtension | null = null;
 let currentAppearance: AppearanceSettings = { theme: 'system', material: 'mica' };
 let interactTimer: NodeJS.Timeout | null = null;
 let usbChangeTimer: NodeJS.Timeout | null = null;
@@ -146,6 +146,10 @@ function registerIpc(): void {
     hidManager!.applyKeyboardPatch(deviceId, patch)
   );
 
+  ipcMain.handle(IPC_CHANNELS.PROTOCOLS_CATALOG, () => hidManager?.listProtocolCatalog() ?? []);
+  ipcMain.handle(IPC_CHANNELS.PROTOCOLS_MODELS, () => hidManager?.listSupportedDevices() ?? []);
+  ipcMain.handle(IPC_CHANNELS.HID_SCAN_RAW, () => hidManager?.scanRawHidDevices() ?? []);
+
   ipcMain.handle(IPC_CHANNELS.WINDOW_MINIMIZE, () => mainWindow?.minimize());
   ipcMain.handle(IPC_CHANNELS.WINDOW_MAXIMIZE, () => {
     if (!mainWindow) return;
@@ -178,8 +182,29 @@ function registerIpc(): void {
   ipcMain.handle(IPC_CHANNELS.TRAY_UPDATE_SETTINGS, (_e, patch: Partial<TraySettings>) =>
     trayExt?.updateSettings(patch)
   );
-  ipcMain.handle(IPC_CHANNELS.TRAY_TOGGLE_PIN, (_e, deviceId: string) =>
-    trayExt?.togglePinDevice(deviceId)
+  ipcMain.handle(IPC_CHANNELS.TRAY_TOGGLE_DEVICE_VISIBLE, (_e, deviceId: string) =>
+    trayExt?.toggleDeviceVisibleOnStrip(deviceId)
+  );
+
+  ipcMain.handle(IPC_CHANNELS.STRIP_GET_STATE, () => trayExt?.getStripState());
+  ipcMain.on(IPC_CHANNELS.STRIP_REPORT_WIDTH, (_e, width: number) =>
+    trayExt?.reportStripWidth(width)
+  );
+  ipcMain.on(IPC_CHANNELS.STRIP_HOVER_ENTER, (_e, deviceId: string, anchorX: number, anchorW: number) =>
+    trayExt?.handleStripHoverEnter(deviceId, anchorX, anchorW)
+  );
+  ipcMain.on(IPC_CHANNELS.STRIP_HOVER_LEAVE, () => trayExt?.handleStripHoverLeave());
+  ipcMain.on(IPC_CHANNELS.STRIP_OPEN_DEVICE, (_e, deviceId: string) =>
+    createOrShowMainWindow({ fromTray: true, navigateTo: deviceId })
+  );
+  ipcMain.on(IPC_CHANNELS.STRIP_CONTEXT_MENU, (_e, deviceId?: string) =>
+    trayExt?.popupContextMenu(deviceId)
+  );
+  ipcMain.on(IPC_CHANNELS.HOVER_CARD_MOUSE, (_e, inside: boolean) =>
+    trayExt?.handleHoverCardMouse(inside)
+  );
+  ipcMain.handle(IPC_CHANNELS.BATTERY_GET_TELEMETRY, (_e, deviceId: string) =>
+    trayExt?.getBatteryTelemetry(deviceId)
   );
 
   ipcMain.handle(IPC_CHANNELS.EXTENSIONS_LIST, () => extensionHost.listDescriptors());
@@ -191,7 +216,7 @@ function registerIpc(): void {
         nativeTheme.shouldUseDarkColors
       );
     }
-    trayExt?.refreshAllTrays(true);
+    void trayExt?.syncTaskbarTheme(true);
   });
 }
 
@@ -206,7 +231,7 @@ if (!gotLock) {
   });
 
   app.whenReady().then(() => {
-    trayExt = new TrayBatteryExtension({
+    trayExt = new TaskbarStripExtension({
       onOpenMain: (navigateTo) => createOrShowMainWindow({ fromTray: true, navigateTo }),
       onRefreshDevices: () => void hidManager?.refreshDevices(),
       onQuit: () => {
@@ -217,6 +242,9 @@ if (!gotLock) {
         if (mainWindow && !mainWindow.isDestroyed()) {
           mainWindow.webContents.send(IPC_CHANNELS.TRAY_SETTINGS_UPDATED, settings);
         }
+      },
+      onStripActiveChanged: (active) => {
+        hidManager?.setStripActive(active);
       },
     });
     extensionHost.registerTrayExtension(trayExt);
@@ -229,14 +257,23 @@ if (!gotLock) {
 
     registerIpc();
     trayExt.init();
+    hidManager.setStripActive(trayExt.isStripActive());
     createOrShowMainWindow();
     hidManager.start();
 
     powerMonitor.on('suspend', () => {
       hidManager?.pausePolling();
+      trayExt?.setPowerPaused(true);
     });
     powerMonitor.on('resume', () => {
+      trayExt?.setPowerPaused(false);
       setTimeout(() => hidManager?.resumePolling(), 1500);
+    });
+    powerMonitor.on('lock-screen', () => {
+      trayExt?.setPowerPaused(true);
+    });
+    powerMonitor.on('unlock-screen', () => {
+      trayExt?.setPowerPaused(false);
     });
 
     app.on('activate', () => {

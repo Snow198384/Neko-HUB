@@ -71,13 +71,16 @@ export const HomePage: React.FC = () => {
             <p className="text-xs text-[var(--fluent-text-muted)] max-w-md mx-auto">
               {scanningDevices
                 ? '正在检索 USB 有线与 2.4G HID 通道，请稍候...'
-                : '请通过有线 USB 或 2.4G 无线接收器连接 达尔优 A950 或 VXE V87（注：蓝牙模式暂不支持驱动通信）。'}
+                : '请通过有线 USB 或 2.4G 接收器连接 罗技 / 雷蛇 / ATK / VXE / VGN / 达尔优 / Scyrox / QMK-VIA 等外设（蓝牙模式暂不支持驱动通信）。'}
             </p>
           </div>
 
-          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full text-[11px] bg-black/[0.04] dark:bg-white/[0.06] border border-[var(--fluent-border)] text-[var(--fluent-text-muted)]">
-            <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-            <span>{scanningDevices ? 'HID 设备枚举中' : '实时监听 USB / 2.4G 接口中'}</span>
+          <div className="flex flex-wrap items-center justify-center gap-2">
+            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full text-[11px] bg-black/[0.04] dark:bg-white/[0.06] border border-[var(--fluent-border)] text-[var(--fluent-text-muted)]">
+              <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+              <span>{scanningDevices ? 'HID 设备枚举中' : '实时监听 USB / 2.4G 接口中'}</span>
+            </div>
+            <FluentButton onClick={() => setActivePage('protocols')}>查看协议与支持库</FluentButton>
           </div>
         </GlassCard>
       ) : (
@@ -102,8 +105,11 @@ export const HomePage: React.FC = () => {
                     )}
                   </div>
                   <div>
-                    <div className="text-[11px] font-medium text-[var(--fluent-text-muted)]">
-                      {dev.brand}
+                    <div className="flex items-center gap-1.5 text-[11px] font-medium text-[var(--fluent-text-muted)]">
+                      <span>{dev.brand}</span>
+                      <span className="px-1.5 py-0.2 rounded bg-[var(--fluent-accent)]/10 text-[var(--fluent-accent)] text-[10px]">
+                        {dev.protocolName}
+                      </span>
                     </div>
                     <h2 className="text-base font-semibold text-[var(--fluent-text)]">{dev.name}</h2>
                     <div className="text-[11px] text-[var(--fluent-text-muted)] mt-0.5">

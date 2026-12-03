@@ -25,13 +25,29 @@ const DEFAULT_BUTTONS: MouseButtonBinding[] = [
   { keyId: 6, label: 'DPI 循环', actionType: 'dpi_cycle', param: 0 },
 ];
 
+const A950_CAPABILITIES = {
+  hasBattery: true,
+  hasRgb: false,
+  hasFnLayer: false,
+  hasDpiStages: true,
+  hasSensorTuning: true,
+  supportsWiredAnd24gMerge: true,
+  hasButtonRemap: true,
+  hasPollingRate: true,
+  hasSleepTimer: true,
+};
+
 const DEFAULT_CONFIG: MouseConfig = {
   deviceId: 'dareu-a950',
+  protocolName: 'Compx 17B',
   firmwareVersion: '01.02',
   battery: { level: 95, charging: false, cached: true },
   state: 'sleeping',
   activeProfile: 1,
   pollingRate: 1000,
+  supportedPollingRates: [125, 250, 500, 1000],
+  dpiRange: { min: 100, max: 12000, step: 50 },
+  capabilities: A950_CAPABILITIES,
   stageCount: 5,
   activeStage: 3,
   dpiStages: [400, 800, 1600, 3200, 6400].map((v, idx) => ({
@@ -57,7 +73,7 @@ function rateIdToHz(id: number): 125 | 250 | 500 | 1000 {
   return 1000;
 }
 
-function hzToRateId(hz: 125 | 250 | 500 | 1000): number {
+function hzToRateId(hz: number): number {
   if (hz === 125) return 8;
   if (hz === 250) return 4;
   if (hz === 500) return 2;
@@ -158,20 +174,15 @@ export class DareuA950Adapter implements IDeviceAdapter<MouseConfig, MouseConfig
       name: '达尔优 A950',
       brand: 'DAREU 达尔优',
       model: 'A950 (PAW3311)',
+      protocolId: 'compx-17b',
+      protocolName: 'Compx 17B',
       kind: 'mouse',
       state: this.channels.size === 0 ? 'disconnected' : this.state,
       activeMode: active?.mode ?? 'dongle24g',
       availableModes,
       battery: this.channels.size > 0 ? this.cachedBattery : null,
       firmwareVersion: this.cachedConfig.firmwareVersion,
-      capabilities: {
-        hasBattery: true,
-        hasRgb: false,
-        hasFnLayer: false,
-        hasDpiStages: true,
-        hasSensorTuning: true,
-        supportsWiredAnd24gMerge: true,
-      },
+      capabilities: A950_CAPABILITIES,
       highlights: [
         `${activeDpi} DPI (档位 ${this.cachedConfig.activeStage}/${this.cachedConfig.stageCount})`,
         `${this.cachedConfig.pollingRate} Hz 回报率`,

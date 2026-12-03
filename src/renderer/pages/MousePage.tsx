@@ -39,28 +39,44 @@ function describeBinding(b: MouseButtonBinding): string {
   return b.actionType;
 }
 
-export const MousePage: React.FC = () => {
-  const { devices, mouseConfig, loadingConfig, savingConfig, loadMouseConfig, patchMouse } =
+export const MousePage: React.FC<{ deviceId: string }> = ({ deviceId }) => {
+  const { devices, mouseConfigs, loadingConfig, savingConfig, loadMouseConfig, patchMouse } =
     useAppStore();
+  const mouseConfig = mouseConfigs[deviceId];
+  const summary = devices.find((d) => d.id === deviceId);
+
+  const hasButtonRemap = Boolean(
+    mouseConfig && mouseConfig.capabilities.hasButtonRemap !== false && mouseConfig.buttons.length > 0
+  );
+  const hasDpiOrPolling = Boolean(
+    mouseConfig && (mouseConfig.capabilities.hasDpiStages || mouseConfig.capabilities.hasPollingRate)
+  );
+  const hasPowerTab = Boolean(
+    mouseConfig && (mouseConfig.capabilities.hasBattery || mouseConfig.capabilities.hasSleepTimer)
+  );
+
   const [tab, setTab] = useState<MouseTab>('buttons');
   const [selectedKeyId, setSelectedKeyId] = useState<number>(1);
   const [localDpi, setLocalDpi] = useState<Record<number, number>>({});
-
-  const summary = devices.find((d) => d.id === 'dareu-a950');
 
   useEffect(() => {
     if (mouseConfig) {
       const next: Record<number, number> = {};
       for (const s of mouseConfig.dpiStages) next[s.index] = s.value;
       setLocalDpi(next);
+      if (!hasButtonRemap && tab === 'buttons') {
+        setTab(hasDpiOrPolling ? 'dpi' : 'power');
+      } else if (!hasDpiOrPolling && tab === 'dpi') {
+        setTab('power');
+      }
     }
-  }, [mouseConfig]);
+  }, [mouseConfig, hasButtonRemap, hasDpiOrPolling, tab]);
 
   if (!mouseConfig) {
     return (
       <FluentDeviceLoading
-        title="正在读取 达尔优 A950"
-        subtitle="正在检测无线接收器并读取板载 DPI 与按键配置..."
+        title={`正在读取 ${summary?.name ?? deviceId}`}
+        subtitle="正在检测 HID 通道并读取 DPI 与设备配置..."
         icon={<MouseIcon className="w-5 h-5" />}
       />
     );
@@ -69,6 +85,11 @@ export const MousePage: React.FC = () => {
   const isSleeping = mouseConfig.state === 'sleeping';
   const selectedButton =
     mouseConfig.buttons.find((b) => b.keyId === selectedKeyId) ?? mouseConfig.buttons[0];
+  const tabOptions: { label: string; value: MouseTab }[] = [
+    ...(hasButtonRemap ? [{ label: '按键映射', value: 'buttons' as const }] : []),
+    ...(hasDpiOrPolling ? [{ label: 'DPI 与性能', value: 'dpi' as const }] : []),
+    ...(hasPowerTab ? [{ label: '电量与休眠', value: 'power' as const }] : []),
+  ];
 
   return (
     <div className="space-y-5 max-w-5xl mx-auto">
@@ -80,7 +101,7 @@ export const MousePage: React.FC = () => {
           </div>
           <div>
             <div className="flex items-center gap-2">
-              <h1 className="text-lg font-semibold">达尔优 A950</h1>
+              <h1 className="text-lg font-semibold">{summary?.name ?? deviceId}</h1>
               <BatteryRing battery={mouseConfig.battery} state={mouseConfig.state} variant="header" />
               {summary && (
                 <ConnectionBadge
@@ -91,7 +112,7 @@ export const MousePage: React.FC = () => {
               )}
             </div>
             <div className="text-xs text-[var(--fluent-text-muted)] mt-0.5">
-              PAW3311 传感器 · 固件 {mouseConfig.firmwareVersion}
+              {summary?.model ?? '光学鼠标'} · {mouseConfig.protocolName} · 固件 {mouseConfig.firmwareVersion}
               {savingConfig && ' · 正在写入板载...'}
             </div>
           </div>
@@ -101,15 +122,11 @@ export const MousePage: React.FC = () => {
           <FluentSegmented<MouseTab>
             value={tab}
             onChange={setTab}
-            options={[
-              { label: '按键映射', value: 'buttons' },
-              { label: 'DPI 与性能', value: 'dpi' },
-              { label: '电源与休眠', value: 'power' },
-            ]}
+            options={tabOptions}
           />
           <FluentButton
             disabled={loadingConfig}
-            onClick={() => void loadMouseConfig('dareu-a950')}
+            onClick={() => void loadMouseConfig(deviceId)}
           >
             {loadingConfig ? (
               <Win11ProgressRing size="xs" />
@@ -130,13 +147,13 @@ export const MousePage: React.FC = () => {
               鼠标当前处于无线省电休眠状态（已展示缓存配置与电量）。轻移或点击鼠标后，点击右侧「同步」即可写入修改。
             </span>
           </div>
-          <FluentButton onClick={() => void loadMouseConfig('dareu-a950')}>立即检测</FluentButton>
+          <FluentButton onClick={() => void loadMouseConfig(deviceId)}>立即检测</FluentButton>
         </GlassCard>
       )}
 
       <div key={tab} className="fluent-tab-enter">
       {/* Tab 1: Buttons */}
-      {tab === 'buttons' && (
+      {tab === 'buttons' && hasButtonRemap && selectedButton && (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
           <GlassCard className="lg:col-span-7 p-6 flex flex-col items-center justify-center relative min-h-[380px]">
             <div className="text-xs text-[var(--fluent-text-muted)] mb-3">
@@ -328,7 +345,7 @@ export const MousePage: React.FC = () => {
                         type="button"
                         disabled={isSleeping || savingConfig}
                         onClick={() =>
-                          void patchMouse('dareu-a950', {
+                          void patchMouse(deviceId, {
                             type: 'button',
                             binding: {
                               ...selectedButton,
@@ -357,13 +374,15 @@ export const MousePage: React.FC = () => {
       )}
 
       {/* Tab 2: DPI & Sensor */}
-      {tab === 'dpi' && (
+      {tab === 'dpi' && hasDpiOrPolling && (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
           <GlassCard className="lg:col-span-7 p-5 space-y-4">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2 text-sm font-semibold">
                 <Sliders className="w-4 h-4 text-[var(--fluent-accent)]" />
-                <span>DPI 档位调节 (100 – 12000)</span>
+                <span>
+                  DPI 档位调节 ({mouseConfig.dpiRange.min} – {mouseConfig.dpiRange.max})
+                </span>
               </div>
               <span className="text-xs text-[var(--fluent-text-muted)]">
                 当前激活：档位 {mouseConfig.activeStage}
@@ -389,7 +408,7 @@ export const MousePage: React.FC = () => {
                         type="button"
                         disabled={isSleeping}
                         onClick={() =>
-                          void patchMouse('dareu-a950', {
+                          void patchMouse(deviceId, {
                             type: 'activeStage',
                             value: stage.index,
                           })
@@ -411,9 +430,9 @@ export const MousePage: React.FC = () => {
                     </div>
                     <input
                       type="range"
-                      min={100}
-                      max={12000}
-                      step={50}
+                      min={mouseConfig.dpiRange.min}
+                      max={mouseConfig.dpiRange.max}
+                      step={mouseConfig.dpiRange.step}
                       disabled={isSleeping}
                       value={val}
                       onChange={(e) =>
@@ -423,7 +442,7 @@ export const MousePage: React.FC = () => {
                         }))
                       }
                       onMouseUp={() =>
-                        void patchMouse('dareu-a950', {
+                        void patchMouse(deviceId, {
                           type: 'dpiStage',
                           stageIndex: stage.index,
                           value: localDpi[stage.index] ?? stage.value,
@@ -445,101 +464,103 @@ export const MousePage: React.FC = () => {
 
             <div className="space-y-2">
               <div className="text-xs font-medium">USB 回报率</div>
-              <FluentSegmented<125 | 250 | 500 | 1000>
+              <FluentSegmented<number>
                 disabled={isSleeping}
                 value={mouseConfig.pollingRate}
-                onChange={(value) => void patchMouse('dareu-a950', { type: 'pollingRate', value })}
-                options={[
-                  { label: '125 Hz', value: 125 },
-                  { label: '250 Hz', value: 250 },
-                  { label: '500 Hz', value: 500 },
-                  { label: '1000 Hz', value: 1000 },
-                ]}
+                onChange={(value) => void patchMouse(deviceId, { type: 'pollingRate', value })}
+                options={mouseConfig.supportedPollingRates.map((hz) => ({
+                  label: hz >= 1000 ? `${hz / 1000}K (${hz} Hz)` : `${hz} Hz`,
+                  value: hz,
+                }))}
               />
             </div>
 
-            <div className="space-y-2">
-              <div className="text-xs font-medium">静默高度 (LOD)</div>
-              <FluentSegmented<1 | 2>
-                disabled={isSleeping}
-                value={mouseConfig.sensor.lodMm}
-                onChange={(value) =>
-                  void patchMouse('dareu-a950', { type: 'sensor', key: 'lodMm', value })
-                }
-                options={[
-                  { label: '1 mm (低)', value: 1 },
-                  { label: '2 mm (高)', value: 2 },
-                ]}
-              />
-            </div>
+            {mouseConfig.capabilities.hasSensorTuning && (
+              <>
+                <div className="space-y-2">
+                  <div className="text-xs font-medium">静默高度 (LOD)</div>
+                  <FluentSegmented<1 | 2>
+                    disabled={isSleeping}
+                    value={mouseConfig.sensor.lodMm}
+                    onChange={(value) =>
+                      void patchMouse(deviceId, { type: 'sensor', key: 'lodMm', value })
+                    }
+                    options={[
+                      { label: '1 mm (低)', value: 1 },
+                      { label: '2 mm (高)', value: 2 },
+                    ]}
+                  />
+                </div>
 
-            <div className="space-y-3 pt-1 border-t border-[var(--fluent-border)]">
-              <div className="flex items-center justify-between">
-                <div>
-                  <div className="text-xs font-medium">MotionSync 同步</div>
-                  <div className="text-[11px] text-[var(--fluent-text-muted)]">
-                    对齐传感器采样与 USB 轮询帧
+                <div className="space-y-3 pt-1 border-t border-[var(--fluent-border)]">
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <div className="text-xs font-medium">MotionSync 同步</div>
+                      <div className="text-[11px] text-[var(--fluent-text-muted)]">
+                        对齐传感器采样与 USB 轮询帧
+                      </div>
+                    </div>
+                    <FluentSwitch
+                      disabled={isSleeping}
+                      checked={mouseConfig.sensor.motionSync}
+                      onChange={(v) =>
+                        void patchMouse(deviceId, {
+                          type: 'sensor',
+                          key: 'motionSync',
+                          value: v,
+                        })
+                      }
+                    />
+                  </div>
+
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <div className="text-xs font-medium">直线修正</div>
+                      <div className="text-[11px] text-[var(--fluent-text-muted)]">
+                        平滑水平/垂直微小抖动
+                      </div>
+                    </div>
+                    <FluentSwitch
+                      disabled={isSleeping}
+                      checked={mouseConfig.sensor.angleSnapping}
+                      onChange={(v) =>
+                        void patchMouse(deviceId, {
+                          type: 'sensor',
+                          key: 'angleSnapping',
+                          value: v,
+                        })
+                      }
+                    />
+                  </div>
+
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <div className="text-xs font-medium">波纹控制</div>
+                      <div className="text-[11px] text-[var(--fluent-text-muted)]">
+                        高 DPI 移动时减少轨迹锯齿
+                      </div>
+                    </div>
+                    <FluentSwitch
+                      disabled={isSleeping}
+                      checked={mouseConfig.sensor.rippleControl}
+                      onChange={(v) =>
+                        void patchMouse(deviceId, {
+                          type: 'sensor',
+                          key: 'rippleControl',
+                          value: v,
+                        })
+                      }
+                    />
                   </div>
                 </div>
-                <FluentSwitch
-                  disabled={isSleeping}
-                  checked={mouseConfig.sensor.motionSync}
-                  onChange={(v) =>
-                    void patchMouse('dareu-a950', {
-                      type: 'sensor',
-                      key: 'motionSync',
-                      value: v,
-                    })
-                  }
-                />
-              </div>
-
-              <div className="flex items-center justify-between">
-                <div>
-                  <div className="text-xs font-medium">直线修正</div>
-                  <div className="text-[11px] text-[var(--fluent-text-muted)]">
-                    平滑水平/垂直微小抖动
-                  </div>
-                </div>
-                <FluentSwitch
-                  disabled={isSleeping}
-                  checked={mouseConfig.sensor.angleSnapping}
-                  onChange={(v) =>
-                    void patchMouse('dareu-a950', {
-                      type: 'sensor',
-                      key: 'angleSnapping',
-                      value: v,
-                    })
-                  }
-                />
-              </div>
-
-              <div className="flex items-center justify-between">
-                <div>
-                  <div className="text-xs font-medium">波纹控制</div>
-                  <div className="text-[11px] text-[var(--fluent-text-muted)]">
-                    高 DPI 移动时减少轨迹锯齿
-                  </div>
-                </div>
-                <FluentSwitch
-                  disabled={isSleeping}
-                  checked={mouseConfig.sensor.rippleControl}
-                  onChange={(v) =>
-                    void patchMouse('dareu-a950', {
-                      type: 'sensor',
-                      key: 'rippleControl',
-                      value: v,
-                    })
-                  }
-                />
-              </div>
-            </div>
+              </>
+            )}
           </GlassCard>
         </div>
       )}
 
       {/* Tab 3: Power */}
-      {tab === 'power' && (
+      {tab === 'power' && hasPowerTab && (
         <GlassCard className="p-6 space-y-5 max-w-2xl">
           <div className="flex items-center gap-2 text-sm font-semibold">
             <Zap className="w-4 h-4 text-[var(--fluent-accent)]" />
@@ -561,27 +582,29 @@ export const MousePage: React.FC = () => {
                   ? '已接入 USB 电源，电量持续充入'
                   : mouseConfig.state === 'sleeping'
                     ? '轻移或点击鼠标即可唤醒同步'
-                    : 'PAW3311 无线低功耗运行中'}
+                    : `${mouseConfig.protocolName} 无线低功耗运行中`}
               </div>
             </div>
             <BatteryRing battery={mouseConfig.battery} state={mouseConfig.state} variant="hero" />
           </div>
 
-          <div className="space-y-2">
-            <div className="text-xs font-medium">闲置进入无线休眠时间</div>
-            <FluentSegmented<number>
-              disabled={isSleeping}
-              value={mouseConfig.sleepSeconds}
-              onChange={(value) => void patchMouse('dareu-a950', { type: 'sleepSeconds', value })}
-              options={[
-                { label: '1 分钟', value: 60 },
-                { label: '3 分钟', value: 180 },
-                { label: '5 分钟', value: 300 },
-                { label: '10 分钟', value: 600 },
-                { label: '30 分钟', value: 1800 },
-              ]}
-            />
-          </div>
+          {mouseConfig.capabilities.hasSleepTimer !== false && (
+            <div className="space-y-2">
+              <div className="text-xs font-medium">闲置进入无线休眠时间</div>
+              <FluentSegmented<number>
+                disabled={isSleeping}
+                value={mouseConfig.sleepSeconds}
+                onChange={(value) => void patchMouse(deviceId, { type: 'sleepSeconds', value })}
+                options={[
+                  { label: '1 分钟', value: 60 },
+                  { label: '3 分钟', value: 180 },
+                  { label: '5 分钟', value: 300 },
+                  { label: '10 分钟', value: 600 },
+                  { label: '15 分钟', value: 900 },
+                ]}
+              />
+            </div>
+          )}
         </GlassCard>
       )}
       </div>

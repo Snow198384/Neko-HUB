@@ -1,5 +1,5 @@
 import React from 'react';
-import { BatteryCharging, Keyboard, LayoutGrid, Mouse, RefreshCw, Settings } from 'lucide-react';
+import { BatteryCharging, Cpu, Keyboard, LayoutGrid, Mouse, RefreshCw, Settings } from 'lucide-react';
 import { useAppStore, type ActivePage } from '../stores/useAppStore';
 import { BatteryRing, Win11ProgressRing } from './fluent/FluentUI';
 
@@ -60,7 +60,18 @@ export const Sidebar: React.FC = () => {
       <div className="space-y-4">
         <div className="space-y-1">
           <NavItem page="home" icon={LayoutGrid} title="我的设备" subtitle="设备总览与连接状态" />
-          <NavItem page="battery" icon={BatteryCharging} title="电量显示" subtitle="任务栏电量 · 托盘监控" />
+          <NavItem
+            page="battery"
+            icon={BatteryCharging}
+            title="电量显示"
+            subtitle="开发中..."
+            right={
+              <span className="px-1.5 py-0.5 rounded-md text-[10px] font-medium bg-amber-500/12 text-amber-600 dark:text-amber-300 border border-amber-500/25 shrink-0">
+                开发中
+              </span>
+            }
+          />
+          <NavItem page="protocols" icon={Cpu} title="协议与支持库" subtitle="10 大协议 · 50+ 型号" />
         </div>
 
         <div>

@@ -1,9 +1,9 @@
 {
   "name": "neko-hub",
   "productName": "Neko HUB",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "author": "Neko HUB",
-  "description": "Neko HUB - 达尔优 A950 & VXE V87 统一驱动程序",
+  "description": "Neko HUB - Windows 11 多品牌无线键鼠统一驱动（10 大 HID 协议 · 50+ 型号适配）",
   "main": "./out/main/index.js",
   "scripts": {
     "dev": "electron-vite dev",
@@ -13,6 +13,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "koffi": "^3.4.0",
     "lucide-react": "^0.511.0",
     "node-hid": "^3.2.0",
     "react": "^19.1.0",

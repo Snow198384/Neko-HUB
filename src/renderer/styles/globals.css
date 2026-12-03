@@ -467,3 +467,11 @@ input[type="range"].fluent-range::-webkit-slider-thumb {
 input[type="range"].fluent-range::-webkit-slider-thumb:hover {
   transform: scale(1.15);
 }
+
+/* Transparent overlay windows (BatteryHub Taskbar Strip & Hover Card) */
+html.transparent-overlay,
+body.transparent-overlay {
+  background: transparent !important;
+  overflow: hidden !important;
+  user-select: none;
+}

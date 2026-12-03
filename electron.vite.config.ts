@@ -8,7 +8,7 @@ export default defineConfig({
     plugins: [externalizeDepsPlugin()],
     build: {
       rollupOptions: {
-        external: ['node-hid'],
+        external: ['node-hid', 'koffi'],
       },
     },
   },
